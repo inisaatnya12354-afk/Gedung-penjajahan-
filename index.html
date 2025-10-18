@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Music Player — With Cover</title>
+<style>
+  :root{
+    --bg:#0b0b0b; --card:#151515; --accent:#1db954; --muted:#bdbdbd;
+  }
+  body{
+    margin:0; font-family:system-ui,Segoe UI,Roboto,"Poppins",sans-serif;
+    background: linear-gradient(180deg,#070707,#121212); color:#fff;
+    display:flex; flex-direction:column; align-items:center; min-height:100vh;
+  }
+  .player{
+    width:360px; margin:32px 12px; background:var(--card); border-radius:14px;
+    padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.6);
+  }
+  .cover{
+    width:100%; height:220px; border-radius:10px; background-size:cover;
+    background-position:center; margin-bottom:12px;
+  }
+  .meta { text-align:center; margin-bottom:8px; }
+  .title{ font-weight:700; font-size:18px; margin:4px 0; }
+  .artist{ color:var(--muted); font-size:13px; margin:0; }
+  .controls{ display:flex; justify-content:center; gap:14px; align-items:center; margin:10px 0; }
+  .controls button{
+    background:none; border:none; color:var(--accent); font-size:20px; cursor:pointer;
+  }
+  .bars{ display:flex; gap:8px; align-items:center; margin:8px 0; }
+  input[type="range"]{ width:100%; -webkit-appearance:none; background:transparent; }
+  input[type="range"]::-webkit-slider-runnable-track { height:6px; background:#333; border-radius:6px; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--accent); margin-top:-4px; }
+  .playlist{ margin-top:12px; max-height:280px; overflow:auto; padding-right:6px; }
+  .song {
+    display:flex; gap:10px; align-items:center; padding:8px; border-radius:8px; cursor:pointer;
+  }
+  .song:hover{ background:rgba(255,255,255,0.03); transform:translateY(-2px); }
+  .song img{ width:48px; height:48px; border-radius:6px; object-fit:cover; }
+  .song .info{ flex:1; }
+  .song .info .t{ font-size:14px; font-weight:600; }
+  .song .info .a{ font-size:12px; color:var(--muted); }
+  .nowplaying-badge{ position:absolute; right:14px; top:12px; font-size:12px; color:var(--muted); }
+  footer{ width:360px; margin-bottom:24px; text-align:center; color:var(--muted); font-size:13px; }
+  @media(max-width:420px){ .player, footer{ width:94%; } }
+</style>
+</head>
+<body>
+
+<div class="player" role="region" aria-label="Music player">
+  <div id="cover" class="cover" style="background-image:url('https://picsum.photos/600?random=1')"></div>
+
+  <div class="meta">
+    <div id="title" class="title">Pilih lagu untuk mulai</div>
+    <div id="artist" class="artist">Acode Music</div>
+  </div>
+
+  <div class="controls" aria-hidden="false">
+    <button id="prevBtn" title="Previous">⏮️</button>
+    <button id="playBtn" title="Play/Pause">▶️</button>
+    <button id="nextBtn" title="Next">⏭️</button>
+  </div>
+
+  <div class="bars">
+    <div style="width:12px; font-size:12px; color:var(--muted)" id="currentTime">0:00</div>
+    <input type="range" id="progress" min="0" max="100" value="0" aria-label="progress">
+    <div style="width:48px; text-align:right; font-size:12px; color:var(--muted)" id="duration">0:00</div>
+  </div>
+
+  <div style="margin-top:6px; display:flex; gap:10px; align-items:center;">
+    <label style="font-size:13px; color:var(--muted);">Volume</label>
+    <input type="range" id="volume" min="0" max="100" value="80" style="flex:1" aria-label="volume">
+  </div>
+
+  <div class="playlist" id="playlist" tabindex="0" aria-label="playlist"></div>
+</div>
+
+<footer>Klik satu lagu di daftar untuk mulai — itu memberi izin audio di browser</footer>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+/* ===== DATA: lagu + cover =====
+   Saya gunakan link mp3 publik (Pixabay & SoundHelix) dan gambar acak dari picsum.
+   Kamu bisa ganti src/img sesuai kebutuhan. */
+const songs = [
+  { title:"Elektronomia - Sky High", artist:"Elektronomia", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/ElekTronomia/Sky_High/ElekTronomia_-_Sky_High.mp3", cover:"https://picsum.photos/seed/elek/600/400" },
+  { title:"Jim Yosef - Firefly", artist:"Jim Yosef", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Jim_Yosef/Firefly/Jim_Yosef_-_Firefly.mp3", cover:"https://picsum.photos/seed/firefly/600/400" },
+  { title:"Tobu - Candyland", artist:"Tobu", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Tobu/Candyland/Tobu_-_Candyland.mp3", cover:"https://picsum.photos/seed/tobu/600/400" },
+  { title:"Warriyo - Mortals", artist:"Warriyo", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Warriyo/Mortals/Warriyo_-_Mortals.mp3", cover:"https://picsum.photos/seed/warriyo/600/400" },
+  { title:"Janji - Heroes Tonight", artist:"Janji", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Janji/Heroes_Tonight/Janji_-_Heroes_Tonight.mp3", cover:"https://picsum.photos/seed/janji/600/400" },
+  { title:"Alan Walker - Fade (inst)", artist:"Alan Walker", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Alan_Walker/Fade/Alan_Walker_-_Fade.mp3", cover:"https://picsum.photos/seed/alan/600/400" },
+  { title:"NCS - Invincible", artist:"NCS", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Deaf_KeV/Invincible/Deaf_KeV_-_Invincible.mp3", cover:"https://picsum.photos/seed/ncs/600/400" },
+  { title:"Syn Cole - Feel Good", artist:"Syn Cole", src:"https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Syn_Cole/Feel_Good/Syn_Cole_-_Feel_Good.mp3", cover:"https://picsum.photos/seed/syncole/600/400" },
+  { title:"Jim Yosef - Firefly (alt)", artist:"Jim Yosef", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", cover:"https://picsum.photos/seed/firefly2/600/400" },
+  { title:"Montage Mix - Epic", artist:"Various", src:"https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3", cover:"https://picsum.photos/seed/mix1/600/400" }
+];
+
+// add more unique montage tracks programmatically (optional many)
+for (let i=11;i<=80;i++){
+  songs.push({
+    title: `Montage Beat #${i}`,
+    artist: "Montage Pack",
+    src: `https://www.soundhelix.com/examples/mp3/SoundHelix-Song-${(i % 16) + 1}.mp3`,
+    cover: `https://picsum.photos/seed/montage${i}/600/400`
+  });
+}
+
+/* ===== elements ===== */
+const audio = document.getElementById('audio');
+const playlistEl = document.getElementById('playlist');
+const coverEl = document.getElementById('cover');
+const titleEl = document.getElementById('title');
+const artistEl = document.getElementById('artist');
+const playBtn = document.getElementById('playBtn');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const progress = document.getElementById('progress');
+const currentTimeEl = document.getElementById('currentTime');
+const durationEl = document.getElementById('duration');
+const volumeEl = document.getElementById('volume');
+
+let currentIndex = 0;
+let isPlaying = false;
+
+/* ===== render playlist UI ===== */
+function renderPlaylist(list){
+  playlistEl.innerHTML = "";
+  list.forEach((s, idx) => {
+    const row = document.createElement('div');
+    row.className = 'song';
+    row.innerHTML = `
+      <img src="${s.cover}" alt="${s.title} cover" loading="lazy">
+      <div class="info">
+        <div class="t">${s.title}</div>
+        <div class="a">${s.artist}</div>
+      </div>
+    `;
+    row.onclick = () => {
+      loadAndPlay(idx);
+      // scroll to top so cover visible on small screens
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    playlistEl.appendChild(row);
+  });
+}
+
+/* ===== load & play a song, update UI ===== */
+function loadAndPlay(index){
+  const s = songs[index];
+  currentIndex = index;
+  audio.src = s.src;
+  coverEl.style.backgroundImage = `url('${s.cover}')`;
+  titleEl.textContent = s.title;
+  artistEl.textContent = s.artist;
+  audio.play().then(()=> {
+    isPlaying = true;
+    playBtn.textContent = "⏸️";
+  }).catch(err => {
+    // If autoplay blocked, show play icon and wait for user gesture
+    isPlaying = false;
+    playBtn.textContent = "▶️";
+    console.warn("Autoplay prevented by browser — click Play to start", err);
+  });
+}
+
+/* ===== controls ===== */
+playBtn.addEventListener('click', ()=>{
+  if (!audio.src) { loadAndPlay(0); return; }
+  if (audio.paused) { audio.play(); isPlaying = true; playBtn.textContent="⏸️"; }
+  else { audio.pause(); isPlaying = false; playBtn.textContent="▶️"; }
+});
+prevBtn.addEventListener('click', ()=>{
+  currentIndex = (currentIndex - 1 + songs.length) % songs.length;
+  loadAndPlay(currentIndex);
+});
+nextBtn.addEventListener('click', ()=>{
+  currentIndex = (currentIndex + 1) % songs.length;
+  loadAndPlay(currentIndex);
+});
+
+/* ===== progress & time ===== */
+audio.addEventListener('loadedmetadata', ()=>{
+  const d = audio.duration || 0;
+  durationEl.textContent = formatTime(d);
+});
+audio.addEventListener('timeupdate', ()=>{
+  const cur = audio.currentTime || 0;
+  const dur = audio.duration || 0;
+  currentTimeEl.textContent = formatTime(cur);
+  durationEl.textContent = formatTime(dur);
+  progress.value = dur ? (cur / dur) * 100 : 0;
+});
+progress.addEventListener('input', ()=>{
+  if (!audio.duration) return;
+  audio.currentTime = (progress.value / 100) * audio.duration;
+});
+
+/* ===== volume ===== */
+volumeEl.addEventListener('input', ()=> {
+  audio.volume = volumeEl.value / 100;
+});
+audio.volume = volumeEl.value / 100;
+
+/* ===== auto next when ended ===== */
+audio.addEventListener('ended', ()=> {
+  currentIndex = (currentIndex + 1) % songs.length;
+  loadAndPlay(currentIndex);
+});
+
+/* ===== helper ===== */
+function formatTime(sec){
+  if (!sec || isNaN(sec)) return "0:00";
+  sec = Math.floor(sec);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+/* ===== initial render ===== */
+renderPlaylist(songs);
+
+/* ===== UX tip: load but don't auto-play until user clicks a song =====
+   (Most mobile browsers block autoplay audio without a user gesture.
+    The user will click a song from the list which will start playback.) */
+</script>
+</body>
+</html>
